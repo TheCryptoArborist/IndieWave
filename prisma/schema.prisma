@@ -1,0 +1,174 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ARTIST
+  DJ
+  ADMIN
+}
+
+enum CampaignStatus {
+  CREATED
+  FUNDED
+  ACCEPTED
+  PROOF_SUBMITTED
+  APPROVED
+  PAID
+  REFUNDED
+  DISPUTED
+  CANCELLED
+}
+
+enum ProofStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  DISPUTED
+}
+
+enum TransactionType {
+  CAMPAIGN_CREATED
+  CAMPAIGN_FUNDED
+  DJ_ACCEPTED
+  PROOF_SUBMITTED
+  PROOF_APPROVED
+  PAYOUT_RELEASED
+  REFUND_SENT
+  DISPUTE_OPENED
+  ADMIN_ACTION
+}
+
+model User {
+  id            String         @id @default(cuid())
+  email         String?        @unique
+  walletAddress String         @unique
+  displayName   String
+  role          UserRole
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  artistProfile ArtistProfile?
+  djProfile     DJProfile?
+  adminActions  AdminAction[]
+}
+
+model ArtistProfile {
+  id              String     @id @default(cuid())
+  userId          String     @unique
+  artistName      String
+  walletAddress   String
+  socialLinks     Json
+  uploadedTracks  Json
+  activeCampaigns Int        @default(0)
+  campaignHistory Json
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaigns       Campaign[]
+}
+
+model DJProfile {
+  id                 String             @id @default(cuid())
+  userId             String             @unique
+  djName             String
+  walletAddress      String
+  location           String
+  genres             Json
+  pricePerCampaign   Int
+  verificationStatus String             @default("pending")
+  rating             Float              @default(0)
+  completedCampaigns Int                @default(0)
+  reputationScore    Int                @default(0)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaigns          Campaign[]
+  reputationRecords  ReputationRecord[]
+}
+
+model Campaign {
+  id                    String              @id @default(cuid())
+  onChainObjectId       String?
+  artistId              String
+  djId                  String?
+  artistWalletAddress   String
+  djWalletAddress       String?
+  trackTitle            String
+  trackHash             String?
+  genre                 String
+  targetLocation        String
+  budgetAmountUsdCents  Int
+  vibeAmount            String
+  status                CampaignStatus      @default(CREATED)
+  proofRequirements     Json
+  proofUri              String?
+  suiTransactionDigest  String?
+  expirationDate        DateTime
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  artist                ArtistProfile       @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  dj                    DJProfile?          @relation(fields: [djId], references: [id], onDelete: SetNull)
+  proofs                ProofSubmission[]
+  transactions          TransactionRecord[]
+}
+
+model ProofSubmission {
+  id                   String       @id @default(cuid())
+  campaignId           String
+  onChainProofId       String?
+  djWalletAddress      String
+  artistWalletAddress  String
+  trackTitle           String
+  trackHash            String?
+  proofUri             String
+  notes                String?
+  timestamp            DateTime     @default(now())
+  verificationStatus   ProofStatus  @default(PENDING)
+  verifierAddress      String?
+  suiTransactionDigest String?
+  campaign             Campaign     @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+}
+
+model TransactionRecord {
+  id                   String          @id @default(cuid())
+  campaignId           String?
+  type                 TransactionType
+  amountVibe           String?
+  platformFeeVibe      String?
+  fromWalletAddress    String?
+  toWalletAddress      String?
+  suiTransactionDigest String
+  status               String          @default("simulated")
+  createdAt            DateTime        @default(now())
+  campaign             Campaign?       @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+}
+
+model ReputationRecord {
+  id                 String    @id @default(cuid())
+  djId               String
+  completedCampaigns Int       @default(0)
+  disputedCampaigns  Int       @default(0)
+  artistRating       Float?
+  verificationStatus String    @default("placeholder")
+  reputationScore    Int       @default(0)
+  notes              String?
+  createdAt          DateTime  @default(now())
+  dj                 DJProfile @relation(fields: [djId], references: [id], onDelete: Cascade)
+}
+
+model AdminAction {
+  id                   String    @id @default(cuid())
+  adminUserId          String
+  targetType           String
+  targetId             String
+  action               String
+  notes                String?
+  suiTransactionDigest String?
+  createdAt            DateTime  @default(now())
+  admin                User      @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+}
